@@ -1,0 +1,353 @@
+import os
+import struct
+import zlib
+
+W = 1024
+H = 1024
+
+PAPER = (247, 243, 232)
+INK = (26, 26, 26)
+NAVY = (16, 32, 56)
+GOLD = (212, 160, 32)
+RED = (178, 34, 34)
+TEAL = (0, 110, 110)
+GREEN = (34, 120, 60)
+PURPLE = (96, 60, 140)
+ORANGE = (200, 100, 20)
+GREY = (110, 110, 110)
+LIGHT = (255, 252, 244)
+CARD = (255, 255, 255)
+LINE = (200, 192, 170)
+
+FONT = {
+"A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+"B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+"C": ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
+"D": ["11100", "10010", "10001", "10001", "10001", "10010", "11100"],
+"E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+"F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+"G": ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
+"H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+"I": ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
+"J": ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
+"K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+"L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+"M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+"N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+"O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+"P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+"Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+"R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+"S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+"T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+"U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+"V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+"W": ["10001", "10001", "10001", "10101", "10101", "10101", "01010"],
+"X": ["10001", "01010", "00100", "00100", "00100", "01010", "10001"],
+"Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+"Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+"0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+"1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+"2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+"3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+"4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+"5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+"6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+"7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+"8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+"9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+" ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+",": ["00000", "00000", "00000", "00000", "01100", "00100", "01000"],
+":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+";": ["00000", "01100", "01100", "00000", "01100", "00100", "01000"],
+"'": ["00100", "00100", "01000", "00000", "00000", "00000", "00000"],
+"-": ["00000", "00000", "00000", "01110", "00000", "00000", "00000"],
+"/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
+"(": ["00010", "00100", "01000", "01000", "01000", "00100", "00010"],
+")": ["01000", "00100", "00010", "00010", "00010", "00100", "01000"],
+"$": ["00100", "01111", "10100", "01110", "00101", "11110", "00100"],
+"%": ["11001", "11010", "00010", "00100", "01000", "01011", "10011"],
+"+": ["00000", "00100", "00100", "01110", "00100", "00100", "00000"],
+"&": ["01100", "10010", "10100", "01000", "10101", "10010", "01101"],
+"!": ["00100", "00100", "00100", "00100", "00100", "00000", "00100"],
+"?": ["01110", "10001", "00001", "00110", "00100", "00000", "00100"],
+}
+
+px = bytearray(W * H * 3)
+
+def set_px(x, y, c):
+    if 0 <= x < W and 0 <= y < H:
+        i = (y * W + x) * 3
+        px[i] = c[0]
+        px[i + 1] = c[1]
+        px[i + 2] = c[2]
+
+def rect(x, y, w, h, c):
+    for yy in range(y, y + h):
+        for xx in range(x, x + w):
+            set_px(xx, yy, c)
+
+def frame(x, y, w, h, c, t=1):
+    rect(x, y, w, t, c)
+    rect(x, y + h - t, w, t, c)
+    rect(x, y, t, h, c)
+    rect(x + w - t, y, t, h, c)
+
+def disc(cx, cy, r, c):
+    for yy in range(cy - r, cy + r + 1):
+        for xx in range(cx - r, cx + r + 1):
+            if (xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) <= r * r:
+                set_px(xx, yy, c)
+
+def line(x1, y1, x2, y2, c, t=1):
+    steps = max(abs(x2 - x1), abs(y2 - y1), 1)
+    for s in range(steps + 1):
+        xx = x1 + (x2 - x1) * s // steps
+        yy = y1 + (y2 - y1) * s // steps
+        rect(xx, yy, t, t, c)
+
+def text(x, y, s, c, scale=1, bold=False):
+    cx = x
+    for ch in s.upper():
+        g = FONT.get(ch, FONT["?"])
+        for r in range(7):
+            row = g[r]
+            for col in range(5):
+                if row[col] == "1":
+                    rect(cx + col * scale, y + r * scale, scale, scale, c)
+                    if bold:
+                        rect(cx + col * scale + 1, y + r * scale, scale, scale, c)
+        cx += 6 * scale
+    return cx
+
+def text_w(s, scale=1):
+    return len(s) * 6 * scale
+
+def wrap(s, max_chars):
+    words = s.split()
+    lines = []
+    cur = ""
+    for wd in words:
+        trial = (cur + " " + wd).strip()
+        if len(trial) <= max_chars:
+            cur = trial
+        else:
+            if cur:
+                lines.append(cur)
+            cur = wd
+    if cur:
+        lines.append(cur)
+    return lines
+
+def chip(x, y, label, c):
+    w = text_w(label, 1) + 6
+    rect(x, y, w, 11, c)
+    text(x + 3, y + 2, label, (255, 255, 255), 1, True)
+    return w
+
+STATUS_COLORS = {
+    "CONFIRMED": GREEN,
+    "OFFICIAL": NAVY,
+    "REPORTED": ORANGE,
+    "CLAIMED": RED,
+    "SCHEDULED": PURPLE,
+}
+
+REGION_COLORS = {
+    "EUROPE": (30, 90, 160),
+    "MIDEAST": (190, 90, 20),
+    "ASIA": (170, 30, 60),
+    "AFRICA": (30, 130, 80),
+    "AMERICAS": (20, 120, 130),
+    "BUSINESS": (90, 90, 90),
+    "SPORT": (120, 60, 160),
+    "CULTURE": (160, 120, 20),
+}
+
+LEADS = [
+    ("KYIV UNDER FIRE", "RUSSIAN STRIKES KILL AT LEAST 17 ACROSS UKRAINE; GERMAN EMBASSY IN KYIV DAMAGED, KHARKIV BUS STATION HIT", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("HORMUZ SHIPPING WAR", "LNG CARRIER GLASGOW HIT BY PROJECTILE, CREW SAFE; BRENT $95.53 RISES A THIRD DAY", "UKMTO/REUTERS", "CONFIRMED", "2-3 DEC"),
+    ("KIM ENDS CHINA VISIT", "FIRST NORTH KOREAN STATE VISIT TO CHINA IN 44 YEARS ENDS; XI AND KIM PLEDGE SOVEREIGNTY TIES", "XINHUA/REUTERS", "OFFICIAL", "1-3 DEC"),
+]
+
+STORIES = [
+    ("EUROPE", "UKRAINE SEEKS AIR DEFENCES; 60 PATRIOT INTERCEPTORS AWAIT PENTAGON SIGN-OFF", "REUTERS", "REPORTED", "3 DEC"),
+    ("EUROPE", "NATO MINISTERS SPLIT ON DOWNING RUSSIAN MISSILES OVER UKRAINE", "AFP/REUTERS", "REPORTED", "3 DEC"),
+    ("EUROPE", "RUBIO WARNS UKRAINE WAR SPILLOVER POSES UNIMAGINABLE DANGERS", "REUTERS", "OFFICIAL", "3 DEC"),
+    ("EUROPE", "RUSSIA CLAIMS UKRAINE ATTACKED SHIPS FROM ALBANIAN COAST", "RUSSIAN MFA", "CLAIMED", "3 DEC"),
+    ("EUROPE", "LATVIA TIGHTENS RUSSIA BORDER CHECKS, KEEPS CROSSINGS OPEN", "REUTERS", "OFFICIAL", "3 DEC"),
+    ("EUROPE", "GERMANY PLANS 6.7 BILLION EURO SPACE DEFENCE PACKAGE", "GERMAN MEDIA", "REPORTED", "3 DEC"),
+    ("EUROPE", "SLOVAKIA EVACUATES 500 ROMA AFTER FIRE KILLS 3 CHILDREN", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("EUROPE", "NOBEL PEACE CHIEF FRYDNES DENIED NEW TERM BEFORE CEREMONY", "LABOUR PARTY", "OFFICIAL", "3 DEC"),
+    ("MIDEAST", "RIYADH: INTERCEPTED HOUTHI MISSILE DEBRIS INJURES 4 IN OLAYA", "SAUDI CIVIL DEF", "CONFIRMED", "3 DEC"),
+    ("MIDEAST", "TRUMP SAYS US NO LONGER SEEKS IRAN DEAL; SAUDI-QATAR PACT", "IBC", "REPORTED", "3 DEC"),
+    ("MIDEAST", "SYRIA CLEARED TO RECEIVE US MILITARY ASSISTANCE", "FEDERAL REG", "OFFICIAL", "3 DEC"),
+    ("MIDEAST", "EISENKOT PATH NARROWS AS BENNETT REJECTS ARAB-BACKED MINORITY", "REUTERS", "REPORTED", "3 DEC"),
+    ("MIDEAST", "ISRAEL DEMOLISHES 6 SETTLER OUTPOSTS, ARRESTS 13 SETTLERS", "IDF", "OFFICIAL", "3 DEC"),
+    ("MIDEAST", "HEZBOLLAH SUPPORTERS PROTEST IN BEIRUT FOR SECOND EVENING", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("MIDEAST", "US TREASURY MOVES TO BLOCK UBL UAE BRANCHES OVER IRAN DEALS", "US TREASURY", "OFFICIAL", "3 DEC"),
+    ("ASIA", "INDIA UPPER HOUSE VOTES ON 850-SEAT HOUSE, 33% WOMEN QUOTA", "PARLIAMENT", "SCHEDULED", "3 DEC"),
+    ("ASIA", "JAPAN COURTS AI DATA CENTRES NEAR POWER-RICH SITES", "NEWS REPORTS", "REPORTED", "3 DEC"),
+    ("ASIA", "PENTAGON SAYS CHINA TESTED ORBITING ANTI-SATELLITE WEAPON", "PENTAGON", "CLAIMED", "3 DEC"),
+    ("ASIA", "PAPUA RIOT DEATH TOLL RISES TO 10, OFFICIALS SAY", "OFFICIALS", "REPORTED", "3 DEC"),
+    ("ASIA", "BENGALURU BIOLOGIST FIRST INDIAN TO HEAD ROYAL SOCIETY", "NEWS REPORTS", "REPORTED", "3 DEC"),
+    ("ASIA", "ECUADOR'S ESPINOSA QUITS UN SECRETARY-GENERAL RACE", "NEWS REPORTS", "REPORTED", "3 DEC"),
+    ("AFRICA", "UAE QUITS SUDAN PEACE GROUP AS WAR DIPLOMACY FALTERS", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("AFRICA", "SENEGAL ASKS TIKTOK TO CURB MIGRANT-BOAT POSTS AMID SEA DEATHS", "REUTERS", "REPORTED", "3 DEC"),
+    ("AFRICA", "GAMBIA'S BARROW VOWS TERM LIMITS IF RE-ELECTED SATURDAY", "REUTERS", "OFFICIAL", "3 DEC"),
+    ("AMERICAS", "MEXICO OPPOSITION CAMPS INSIDE ELECTORAL INSTITUTE", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("AMERICAS", "TIJUANA FLOODS AS PACIFIC STORMS BATTER BAJA CALIFORNIA", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("AMERICAS", "PARAGUAY EX-FIRST LADY CHARGED IN UENO COLLAPSE PROBE", "PROSECUTORS", "OFFICIAL", "3 DEC"),
+    ("AMERICAS", "CHILE FINES FRENCH RUNNERS $50K OVER ANCIENT HILLSIDE DAMAGE", "AUTHORITIES", "OFFICIAL", "3 DEC"),
+    ("AMERICAS", "US JUDGE APPROVES EPSTEIN ESTATE $35M SETTLEMENT", "US COURT", "OFFICIAL", "3 DEC"),
+    ("AMERICAS", "APPEALS COURT LETS FORT HOOD SHOOTER EXECUTION PROCEED", "US COURT", "OFFICIAL", "3 DEC"),
+    ("AMERICAS", "US THREATENS TO WITHHOLD FAO FUNDING OVER APPOINTMENT", "US GOVT", "OFFICIAL", "3 DEC"),
+    ("AMERICAS", "LULA LIKELY TO KEEP VIEIRA AS BRAZIL FOREIGN MINISTER", "REUTERS", "REPORTED", "3 DEC"),
+    ("BUSINESS", "NVIDIA'S HUANG BACK ON CAPITOL HILL OVER AI CHIPS TO CHINA", "REUTERS", "CONFIRMED", "3 DEC"),
+    ("BUSINESS", "FTSE 100 RECORD CLOSE AS OIL LIFTS ENERGY SHARES", "MARKET", "REPORTED", "2-3 DEC"),
+    ("BUSINESS", "VLGC FREIGHT RATES HOLD NEAR RECORD $200K A DAY", "LLOYDS LIST", "REPORTED", "3 DEC"),
+    ("BUSINESS", "US TARGETS SE ASIA SCAM RINGS TIED TO $18BN LOSSES", "STATE DEPT", "OFFICIAL", "3 DEC"),
+    ("SPORT", "CHESS: GUKESH HELD BY SINDAROV; SINDAROV LEADS 4.5-2.5", "MATCH REPORT", "CONFIRMED", "3 DEC"),
+    ("SPORT", "CRICKET: ABHISHEK 140 OFF 52, PUNJAB 326/7 VS MUMBAI", "MATCH REPORT", "CONFIRMED", "3 DEC"),
+    ("SPORT", "HAALAND 100TH HOME GOAL AS MAN CITY BEAT LEEDS 2-0", "MATCH REPORT", "CONFIRMED", "2-3 DEC"),
+    ("SPORT", "ARSENAL HELD 1-1 AT BRENTFORD; TITLE LEAD CUT TO 4 POINTS", "MATCH REPORT", "CONFIRMED", "2-3 DEC"),
+    ("SPORT", "CREAMLINE WINS RECORD 12TH PVL TITLE IN MANILA", "MATCH REPORT", "CONFIRMED", "3 DEC"),
+    ("SPORT", "ALEX EALA CLIMBS TO CAREER-HIGH WTA WORLD NO.15", "WTA", "CONFIRMED", "3 DEC"),
+    ("CULTURE", "UNESCO LISTS PALESTINIAN SESAME BREAD AS HERITAGE", "UNESCO", "REPORTED", "3 DEC"),
+]
+
+def draw_skyline(x, y, w, h):
+    rect(x, y, w, h, (24, 24, 40))
+    for i, bh in enumerate([34, 52, 28, 62, 40, 56, 30, 48]):
+        bx = x + 12 + i * 38
+        rect(bx, y + h - bh - 8, 26, bh, (70, 70, 95))
+        rect(bx + 4, y + h - bh - 2, 4, 4, GOLD)
+        rect(bx + 14, y + h - bh + 8, 4, 4, GOLD)
+    disc(x + w - 40, y + 22, 10, ORANGE)
+    line(x + w - 40, y + 22, x + 60, y + 48, RED, 2)
+    rect(x + 52, y + 44, 16, 8, RED)
+
+def draw_ship(x, y, w, h):
+    rect(x, y, w, h, (18, 60, 90))
+    rect(x, y + h - 22, w, 22, (10, 90, 130))
+    rect(x + 60, y + h - 46, 180, 16, (200, 60, 40))
+    rect(x + 90, y + h - 62, 30, 18, (240, 240, 240))
+    rect(x + 150, y + h - 58, 60, 14, (240, 200, 60))
+    disc(x + 250, y + 26, 9, ORANGE)
+    line(x + 250, y + 26, x + 190, y + 44, GOLD, 2)
+    for i in range(6):
+        rect(x + 16 + i * 52, y + h - 12, 30, 3, (160, 220, 240))
+
+def draw_train(x, y, w, h):
+    rect(x, y, w, h, (30, 50, 40))
+    rect(x, y + h - 16, w, 4, (120, 120, 120))
+    rect(x + 40, y + h - 52, 220, 30, (30, 110, 60))
+    rect(x + 40, y + h - 60, 220, 8, (200, 40, 40))
+    for i in range(6):
+        rect(x + 52 + i * 34, y + h - 46, 22, 12, (240, 230, 160))
+    disc(x + 70, y + h - 14, 7, INK)
+    disc(x + 230, y + h - 14, 7, INK)
+    rect(x + w - 60, y + 12, 34, 22, RED)
+    text(x + w - 52, y + 20, "44Y", (255, 255, 255), 1, True)
+
+def main():
+    rect(0, 0, W, H, PAPER)
+    rect(0, 0, W, 86, NAVY)
+    text(24, 10, "THE WORLD IN ONE DAY", (255, 255, 255), 5, True)
+    text(24, 52, "THURSDAY 3 DECEMBER 2026", GOLD, 3, True)
+    text(650, 14, "46 DATED STORIES", (255, 255, 255), 2, True)
+    text(650, 34, "8 REGIONS/FIELDS", (255, 255, 255), 2, True)
+    text(650, 54, "SOURCE+STATUS EACH", (255, 255, 255), 2, True)
+    rect(0, 86, W, 4, GOLD)
+
+    lead_draw = [draw_skyline, draw_ship, draw_train]
+    for i, (title, body, src, status, dt) in enumerate(LEADS):
+        x = 16 + i * 336
+        y = 98
+        rect(x, y, 320, 168, CARD)
+        frame(x, y, 320, 168, LINE, 2)
+        lead_draw[i](x + 6, y + 6, 308, 76)
+        text(x + 10, y + 88, title, INK, 2, True)
+        lines = wrap(body, 50)
+        for j, ln in enumerate(lines[:3]):
+            text(x + 10, y + 108 + j * 10, ln, INK, 1)
+        text(x + 10, y + 142, src, GREY, 1, True)
+        chip(x + 150, y + 140, status, STATUS_COLORS[status])
+        text(x + 268, y + 142, dt, GREY, 1, True)
+
+    y = 274
+    rect(16, y, 992, 70, (232, 238, 245))
+    frame(16, y, 992, 70, LINE, 2)
+    text(26, y + 6, "WHERE IT HAPPENED - 3 DECEMBER 2026", NAVY, 2, True)
+    pins = [("MEXICO", 110, 34), ("WASHINGTON", 215, 30), ("LONDON", 460, 28), ("KYIV", 520, 28), ("RIYADH", 545, 42), ("HORMUZ", 605, 32), ("SUDAN", 490, 44), ("INDIA", 665, 42), ("BEIJING", 720, 28), ("MANILA", 770, 44)]
+    for name, px_, py_ in pins:
+        disc(16 + px_, y + py_, 4, RED)
+        text(16 + px_ + 7, y + py_ - 3, name, INK, 1, True)
+    text(26, y + 56, "EVERY STORY BELOW IS DATED, SOURCED AND STATUS-TAGGED. CLAIMS ARE MARKED CLAIMED, NOT FACT.", GREY, 1)
+
+    cols = 3
+    col_w = 330
+    card_h = 34
+    start_y = 352
+    per_col = (len(STORIES) + cols - 1) // cols
+    for idx, (region, head, src, status, dt) in enumerate(STORIES):
+        col = idx // per_col
+        row = idx % per_col
+        x = 16 + col * (col_w + 6)
+        y = start_y + row * (card_h + 2)
+        rect(x, y, col_w, card_h, CARD)
+        frame(x, y, col_w, card_h, LINE, 1)
+        rect(x, y, 5, card_h, REGION_COLORS[region])
+        num = str(idx + 4)
+        text(x + 9, y + 3, num, REGION_COLORS[region], 1, True)
+        lines = wrap(head, 48)
+        for j, ln in enumerate(lines[:2]):
+            text(x + 30, y + 3 + j * 9, ln, INK, 1, j == 0)
+        text(x + 30, y + 22, region + " - " + src, GREY, 1)
+        chip(x + 196, y + 21, status, STATUS_COLORS[status])
+        text(x + 282, y + 23, dt, GREY, 1)
+
+    by = start_y + per_col * (card_h + 2) + 6
+    rect(16, by, 500, 64, (255, 248, 220))
+    frame(16, by, 500, 64, GOLD, 2)
+    text(26, by + 6, "DATE CHECK - NOT 3 DEC NEWS", RED, 2, True)
+    text(26, by + 26, "BUFFETT DIED 1 DEC (BERKSHIRE) - EXCLUDED ABOVE", INK, 1)
+    text(26, by + 36, "SPAIN VOTE 29-30 NOV; FEIJOO FORMING GOVT", INK, 1)
+    text(26, by + 46, "ESTONIA BORDER CLOSURE ANNOUNCED 2 DEC", INK, 1)
+
+    rect(524, by, 484, 64, (235, 245, 235))
+    frame(524, by, 484, 64, GREEN, 2)
+    text(534, by + 6, "3 DEC UTC TIMELINE", NAVY, 2, True)
+    text(534, by + 26, "23:00Z RIYADH DEBRIS - 02:05Z BRENT $95.53", INK, 1)
+    text(534, by + 36, "MORNING: KYIV TOLL 17 - INDIA VOTE DUE", INK, 1)
+    text(534, by + 46, "STATUS: GREEN CONFIRMED NAVY OFFICIAL", INK, 1)
+    text(534, by + 56, "ORANGE REPORTED RED CLAIMED PURPLE SCHEDULED", INK, 1)
+
+    fy = by + 70
+    rect(0, fy, W, H - fy, NAVY)
+    text(24, fy + 8, "ONE DAY: THURSDAY 3 DECEMBER 2026 - EVENTS HAPPENED OR FIRST REPORTED THIS DAY", (255, 255, 255), 1, True)
+    text(24, fy + 20, "SOURCES NAMED PER STORY. UNVERIFIED CLAIMS STAY LABELLED CLAIMED.", GOLD, 1)
+
+    raw = bytearray()
+    for yy in range(H):
+        raw.append(0)
+        raw.extend(px[yy * W * 3:(yy + 1) * W * 3])
+
+    def chunk(kind, data):
+        c = struct.pack(">I", len(data)) + kind + data
+        c += struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+        return c
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    png += chunk(b"IEND", b"")
+
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "entry.png"), "wb") as f:
+        f.write(png)
+
+if __name__ == "__main__":
+    main()
