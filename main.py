@@ -323,7 +323,7 @@ def main():
     text(534, by + 26, "22:59Z RIYADH DEBRIS (01:59 LOCAL) - BRENT SETTLES $92.94, DOWN 2.5%", INK, 1)
     text(534, by + 36, "KYIV THU TOLL 5; UKRAINE WED 24 - INDIA PASSES 177-65", INK, 1)
     text(534, by + 46, "STATUS: GREEN CONFIRMED NAVY OFFICIAL", INK, 1)
-    text(534, by + 56, "ORANGE REPORTED RED CLAIMED PURPLE SCHEDULED", INK, 1)
+    text(534, by + 56, "ORANGE REPORTED RED CLAIMED", INK, 1)
 
     fy = by + 70
     rect(0, fy, W, H - fy, NAVY)
